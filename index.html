@@ -1,0 +1,1955 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản Lý Điểm Hạnh Kiểm — Quy Chế Trừ Điểm Tùy Chỉnh (HK1 & HK2)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Be Vietnam Pro', sans-serif; }
+    @keyframes pulseHighlight {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.45); }
+      50% { transform: scale(1.04); box-shadow: 0 0 0 8px rgba(79, 70, 229, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); }
+    }
+    .score-pop { animation: pulseHighlight 0.45s ease-out; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .toast-enter { animation: toastIn 0.22s ease-out forwards; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen antialiased">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: QUY CHẾ LỖI & MỨC TRỪ ĐIỂM (INLINE EDIT)                     -->
+  <!-- ===================================================================== -->
+  <div id="modal-rules" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-amber-50/70">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">⚙️ Quy chế lỗi & Mức trừ điểm</h3>
+          <p class="text-xs text-slate-600 mt-0.5">Giáo viên tự định mức trừ cho từng lỗi. Điểm trừ = Mức trừ × Số lần vi phạm.</p>
+        </div>
+        <button onclick="closeModal('modal-rules')" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-200/60 transition">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5">
+        <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 font-medium">
+          💡 <strong>Cập nhật đồng bộ tức thì:</strong> Khi bạn thay đổi mức điểm trừ của một lỗi bên dưới, toàn bộ các tuần đã chấm gắn với lỗi đó ở cả HK1 và HK2 sẽ tự động tính lại điểm, điểm bù và xếp loại hạnh kiểm ngay lập tức!
+        </div>
+
+        <!-- Form thêm loại lỗi mới -->
+        <form onsubmit="handleAddRule(event)" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">+ Thêm loại lỗi mới vào quy chế</div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <input id="new-rule-name" type="text" required placeholder="Tên lỗi (VD: Ăn quà trong lớp...)"
+              class="sm:col-span-5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <select id="new-rule-category" class="sm:col-span-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Nề nếp">Nề nếp</option>
+              <option value="Học tập">Học tập</option>
+              <option value="Kỷ luật">Kỷ luật</option>
+              <option value="Vệ sinh">Vệ sinh</option>
+              <option value="Khác">Khác</option>
+            </select>
+            <div class="sm:col-span-2 relative">
+              <input id="new-rule-points" type="number" step="0.5" min="0.5" value="2" required
+                class="w-full rounded-xl border border-slate-300 bg-white pl-3 pr-7 py-2 text-sm font-bold text-rose-600 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <span class="absolute right-2.5 top-2 text-xs font-bold text-slate-400">đ</span>
+            </div>
+            <button type="submit" class="sm:col-span-2 px-3 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+              + Thêm
+            </button>
+          </div>
+        </form>
+
+        <!-- Bảng chỉnh sửa trực tiếp các lỗi -->
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+              <tr>
+                <th class="px-3 py-2.5">Tên loại lỗi</th>
+                <th class="px-3 py-2.5 w-32">Nhóm lỗi</th>
+                <th class="px-3 py-2.5 w-32 text-center">Mức trừ / lần</th>
+                <th class="px-3 py-2.5 w-16 text-center">Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="rules-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onclick="restoreDefaultRules()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 transition">
+          ↺ Khôi phục quy chế mặc định
+        </button>
+        <button type="button" onclick="closeModal('modal-rules')" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 transition">
+          Xong
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: GHI LỖI CHO HỌC SINH (CHỌN QUY CHẾ / LỖI KHÁC + SỐ LẦN)      -->
+  <!-- ===================================================================== -->
+  <div id="modal-add-violation" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-rose-50/70">
+        <div>
+          <h3 id="violation-modal-title" class="text-base font-extrabold text-slate-900">Ghi lỗi vi phạm</h3>
+          <p id="violation-modal-sub" class="text-xs text-slate-600 mt-0.5">Chọn lỗi trong quy chế hoặc tự nhập lỗi khác và số lần vi phạm</p>
+        </div>
+        <button onclick="closeModal('modal-add-violation')" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4">
+        <!-- Chuyển chế độ: Quy chế sẵn / Lỗi khác -->
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+          <button type="button" id="vtab-catalog" onclick="switchViolationMode('catalog')" class="py-2 rounded-lg text-xs font-bold transition">
+            📋 Chọn từ Quy chế lỗi
+          </button>
+          <button type="button" id="vtab-custom" onclick="switchViolationMode('custom')" class="py-2 rounded-lg text-xs font-bold transition">
+            ✏️ Lỗi khác (tự nhập)
+          </button>
+        </div>
+
+        <!-- Khối chọn từ quy chế -->
+        <div id="vpanel-catalog" class="space-y-2">
+          <div id="violation-rule-chips" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Khối tự nhập lỗi khác -->
+        <div id="vpanel-custom" class="hidden p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-8">
+              <label class="block text-xs font-bold text-amber-900 mb-1">Tên lỗi khác</label>
+              <input id="input-custom-vname" type="text" oninput="updateViolationPreview()" placeholder="VD: Quên mang dụng cụ học tập..."
+                class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block text-xs font-bold text-amber-900 mb-1">Mức trừ / lần (đ)</label>
+              <input id="input-custom-vpoints" type="number" step="0.5" min="0.5" value="2" oninput="updateViolationPreview()"
+                class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-rose-600 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs font-semibold text-amber-900 cursor-pointer">
+            <input id="chk-save-custom-rule" type="checkbox" checked class="accent-indigo-600 h-4 w-4 rounded" />
+            Lưu lỗi này vào Quy chế chung để dùng lại lần sau
+          </label>
+        </div>
+
+        <!-- Chọn số lần vi phạm & xem trước tổng điểm trừ -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold text-slate-700">Số lần vi phạm bổ sung</div>
+            <div id="violation-existing-notice" class="text-[11px] font-semibold text-indigo-700 mt-0.5 hidden"></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="stepModalViolationCount(-1)" class="w-9 h-9 rounded-xl bg-white border border-slate-300 font-extrabold text-slate-700 hover:bg-slate-100">−</button>
+            <input id="input-violation-count" type="number" min="1" value="1" oninput="updateViolationPreview()"
+              class="w-14 h-9 text-center rounded-xl border border-slate-300 bg-white font-extrabold text-base text-slate-900" />
+            <button type="button" onclick="stepModalViolationCount(1)" class="w-9 h-9 rounded-xl bg-rose-600 font-extrabold text-white hover:bg-rose-700">+</button>
+          </div>
+        </div>
+
+        <!-- Xem trước phép tính trừ -->
+        <div id="violation-calc-preview" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between text-sm">
+          <span class="font-semibold text-rose-900">Tổng điểm trừ dự kiến:</span>
+          <span id="violation-calc-formula" class="font-extrabold text-rose-600">-2đ × 1 lần = -2đ</span>
+        </div>
+
+        <!-- Ghi chú -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Ghi chú (tùy chọn)</label>
+          <input id="input-violation-note" type="text" placeholder="VD: Đi muộn thứ 2 & thứ 5..."
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-add-violation')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70">Hủy</button>
+        <button type="button" onclick="submitViolationModal()" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm">
+          Xác nhận ghi lỗi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: NẠP DANH SÁCH HỌC SINH (3 TABS)                              -->
+  <!-- ===================================================================== -->
+  <div id="modal-import-students" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">📥 Nạp danh sách học sinh</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Dùng chung cho cả Học kì 1 và Học kì 2</p>
+        </div>
+        <button onclick="closeModal('modal-import-students')" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-200/60">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4">
+        <!-- Chế độ nạp -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80">
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-indigo-200 cursor-pointer">
+            <input type="radio" name="import-mode" value="append" checked class="mt-0.5 accent-indigo-600" />
+            <div>
+              <div class="text-xs font-bold text-slate-800">Thêm nối tiếp</div>
+              <div class="text-[11px] text-slate-500">Giữ nguyên điểm HS hiện tại</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
+            <input type="radio" name="import-mode" value="replace" class="mt-0.5 accent-rose-600" />
+            <div>
+              <div class="text-xs font-bold text-rose-700">Thay thế toàn bộ danh sách</div>
+              <div class="text-[11px] text-slate-500">Làm mới bảng điểm HK1 & HK2</div>
+            </div>
+          </label>
+        </div>
+
+        <!-- 3 Tabs trong Modal Import -->
+        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100">
+          <button type="button" id="itab-paste" onclick="switchImportTab('paste')" class="py-2 rounded-lg text-xs font-bold transition">📋 Dán văn bản</button>
+          <button type="button" id="itab-file" onclick="switchImportTab('file')" class="py-2 rounded-lg text-xs font-bold transition">📁 Tải CSV/TXT</button>
+          <button type="button" id="itab-single" onclick="switchImportTab('single')" class="py-2 rounded-lg text-xs font-bold transition">👤 Thêm lẻ 1 HS</button>
+        </div>
+
+        <!-- Tab 1: Dán văn bản -->
+        <div id="ipanel-paste" class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-700">Mỗi học sinh 1 dòng (Họ tên hoặc Họ tên, Tổ)</label>
+            <span id="import-preview-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">0 HS hợp lệ</span>
+          </div>
+          <textarea id="import-textarea" rows="6" oninput="updateImportPreview()"
+            placeholder="Nguyễn Minh Anh, Tổ 1&#10;Trần Quốc Bảo, Tổ 1&#10;Lê Thùy Dương, Tổ 2&#10;Phạm Gia Huy"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <!-- Tab 2: Tải file CSV/TXT -->
+        <div id="ipanel-file" class="hidden p-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 space-y-3 text-center">
+          <div class="text-sm font-bold text-slate-800">Chọn tệp .CSV hoặc .TXT (mã hóa UTF-8)</div>
+          <input id="import-file-input" type="file" accept=".csv,.txt" onchange="handleImportFile(event)"
+            class="block mx-auto text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer" />
+          <button type="button" onclick="downloadSampleCsv()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">
+            ⬇ Tải tệp CSV mẫu
+          </button>
+        </div>
+
+        <!-- Tab 3: Thêm lẻ 1 học sinh -->
+        <div id="ipanel-single" class="hidden space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <input id="quick-student-name" type="text" placeholder="Họ và tên học sinh..."
+              class="sm:col-span-6 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <select id="quick-student-group" class="sm:col-span-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium">
+              <option value="Tổ 1">Tổ 1</option>
+              <option value="Tổ 2">Tổ 2</option>
+              <option value="Tổ 3">Tổ 3</option>
+              <option value="Tổ 4">Tổ 4</option>
+            </select>
+            <button type="button" onclick="handleQuickAddStudent()" class="sm:col-span-3 px-4 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+              + Thêm ngay
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-import-students')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70">Đóng</button>
+        <button id="btn-confirm-bulk-import" type="button" onclick="confirmBulkImport()" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm">
+          Nạp danh sách
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: CHI TIẾT & CHỈNH SỬA 1 Ô TUẦN TRONG MA TRẬN                  -->
+  <!-- ===================================================================== -->
+  <div id="modal-cell-detail" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h3 id="cell-modal-title" class="text-base font-extrabold text-slate-900">Chi tiết tuần</h3>
+          <div id="cell-modal-subtitle" class="mt-1"></div>
+        </div>
+        <button onclick="closeModal('modal-cell-detail')" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div id="cell-modal-body" class="p-6 overflow-y-auto space-y-4 text-sm"></div>
+      <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex justify-end">
+        <button onclick="closeModal('modal-cell-detail')" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-slate-900 hover:bg-slate-800">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: XÁC NHẬN THAO TÁC (THAY THẾ HOÀN TOÀN CONFIRM/ALERT)         -->
+  <!-- ===================================================================== -->
+  <div id="modal-confirm-action" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4">
+      <h3 id="confirm-action-title" class="text-base font-extrabold text-slate-900">Xác nhận</h3>
+      <p id="confirm-action-text" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('modal-confirm-action')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Hủy</button>
+        <button onclick="executeConfirmAction()" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN APPLICATION SHELL                                                -->
+  <!-- ===================================================================== -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
+
+    <!-- HEADER -->
+    <header class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-extrabold text-xl flex items-center justify-center shadow-sm shrink-0">✓</div>
+          <div>
+            <h1 class="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">Quản Lý Điểm Hạnh Kiểm Lớp Học</h1>
+            <p class="text-xs sm:text-sm text-slate-500">10đ/tuần • Trừ theo mức lỗi riêng × số lần vi phạm • 2 lần giơ tay = +1đ cứu tuần cũ (tối đa 2 tuần)</p>
+          </div>
+        </div>
+
+        <!-- Nút hành động nhanh -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="openRulesModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500 text-white hover:bg-amber-600 shadow-sm transition">
+            <span>⚙️</span> Quy chế mức trừ điểm
+            <span id="header-rules-count" class="px-1.5 py-0.5 rounded-md bg-amber-700/60 text-[11px]">8</span>
+          </button>
+          <button onclick="openImportModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition">
+            <span>📥</span> Nạp danh sách HS
+          </button>
+
+          <!-- Dropdown Xuất Excel/CSV -->
+          <div class="relative" id="export-dropdown-wrapper">
+            <button onclick="toggleExportMenu()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 transition">
+              <span>📊</span> Xuất Excel/CSV <span class="text-[10px]">▼</span>
+            </button>
+            <div id="export-dropdown-menu" class="hidden absolute right-0 mt-1.5 w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40">
+              <button onclick="exportCurrentSemesterCsv(); toggleExportMenu(false);" class="w-full text-left px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2">
+                <span>📅</span> <span id="export-sem-label">Xuất bảng điểm Học kì 1</span>
+              </button>
+              <button onclick="exportFullYearCsv(); toggleExportMenu(false);" class="w-full text-left px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-800 flex items-center gap-2 border-t border-slate-100">
+                <span>🏆</span> <span>Xuất bảng Tổng kết Cả năm (HK1 + HK2)</span>
+              </button>
+            </div>
+          </div>
+
+          <button onclick="loadSampleScenario()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            <span>🔄</span> Dữ liệu mẫu
+          </button>
+        </div>
+      </div>
+
+      <!-- Bộ chuyển đổi Học kì -->
+      <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200 self-start">
+          <button id="btn-sem-1" onclick="switchSemester(1)" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+            📘 Học kì 1 <span class="text-[11px] opacity-80">(18 tuần)</span>
+          </button>
+          <button id="btn-sem-2" onclick="switchSemester(2)" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+            📗 Học kì 2 <span class="text-[11px] opacity-80">(17 tuần)</span>
+          </button>
+        </div>
+        <div id="header-sem-summary" class="text-xs font-semibold text-slate-500"></div>
+      </div>
+    </header>
+
+    <!-- 4 TABS ĐIỀU HƯỚNG -->
+    <nav class="flex flex-wrap gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm">
+      <button onclick="switchTab('scoring')" id="tab-btn-scoring" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-bold transition">
+        ⚡ Chấm điểm tuần
+      </button>
+      <button onclick="switchTab('matrix')" id="tab-btn-matrix" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-bold transition">
+        📅 Ma trận tuần
+      </button>
+      <button onclick="switchTab('analytics')" id="tab-btn-analytics" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-bold transition">
+        📊 Thống kê & Nhật ký
+      </button>
+      <button onclick="switchTab('yearly')" id="tab-btn-yearly" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-bold transition">
+        🏆 Tổng kết Cả năm
+      </button>
+    </nav>
+
+    <!-- TAB PANELS -->
+    <main id="tab-scoring" class="space-y-4"></main>
+    <main id="tab-matrix" class="hidden space-y-4"></main>
+    <main id="tab-analytics" class="hidden space-y-4"></main>
+    <main id="tab-yearly" class="hidden space-y-4"></main>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS, DEFAULT RULES & STATE SCHEMA
+    // =========================================================================
+    const STORAGE_KEY = 'conduct_sim_v4_custom_deduction';
+    const SEMESTER_META = {
+      1: { id: 1, name: 'Học kì 1', shortName: 'HK1', maxWeeks: 18 },
+      2: { id: 2, name: 'Học kì 2', shortName: 'HK2', maxWeeks: 17 }
+    };
+
+    const DEFAULT_RULES = [
+      { id: 'rule_late', name: 'Đi học muộn', category: 'Nề nếp', points: 2 },
+      { id: 'rule_uniform', name: 'Không mặc đồng phục', category: 'Nề nếp', points: 1 },
+      { id: 'rule_talking', name: 'Nói chuyện riêng', category: 'Kỷ luật', points: 1 },
+      { id: 'rule_homework', name: 'Thiếu bài tập / quên vở', category: 'Học tập', points: 2 },
+      { id: 'rule_duty', name: 'Không trực nhật', category: 'Vệ sinh', points: 2 },
+      { id: 'rule_phone', name: 'Dùng điện thoại trong giờ', category: 'Kỷ luật', points: 3 },
+      { id: 'rule_absent', name: 'Nghỉ không phép', category: 'Kỷ luật', points: 4 },
+      { id: 'rule_fight', name: 'Vô lễ / Đánh nhau', category: 'Kỷ luật', points: 5 }
+    ];
+
+    let state = {
+      activeSemester: 1,
+      activeTab: 'scoring', // 'scoring' | 'matrix' | 'analytics' | 'yearly'
+      searchQuery: '',
+      filterGroup: 'ALL',
+      configOpen: false,
+      config: {
+        floorMin0: true,
+        carryOverOdd: true,
+        priorityMode: 'oldest', // 'oldest' | 'lowest'
+        excessMode: 'stars'     // 'stars' | 'current_week' | 'over_cap'
+      },
+      rules: [],
+      students: [],
+      semesters: {
+        1: { currentWeek: 4, violations: {}, handRaises: {} },
+        2: { currentWeek: 3, violations: {}, handRaises: {} }
+      }
+    };
+
+    let nextUid = 1000;
+    let lastHighlight = null;
+    let modalViolationCtx = { semId: 1, studentId: null, week: null, mode: 'catalog', selectedRuleId: null };
+    let pendingConfirmAction = null;
+
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now().toString(36)}_${++nextUid}`;
+    }
+
+    function fmtNum(n) {
+      return Number.isInteger(n) ? String(n) : Number(n.toFixed(2)).toString();
+    }
+
+    // =========================================================================
+    // 2. LOCALSTORAGE PERSISTENCE
+    // =========================================================================
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          activeSemester: state.activeSemester,
+          config: state.config,
+          rules: state.rules,
+          students: state.students,
+          semesters: state.semesters
+        }));
+      } catch (err) {
+        console.warn('Không thể lưu localStorage:', err);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.students) || !parsed.semesters) return false;
+
+        state.activeSemester = parsed.activeSemester === 2 ? 2 : 1;
+        state.config = { ...state.config, ...(parsed.config || {}) };
+        state.rules = Array.isArray(parsed.rules) && parsed.rules.length > 0
+          ? parsed.rules
+          : DEFAULT_RULES.map(r => ({ ...r }));
+        state.students = parsed.students;
+
+        [1, 2].forEach(semId => {
+          const s = parsed.semesters[semId] || {};
+          const maxW = SEMESTER_META[semId].maxWeeks;
+          state.semesters[semId] = {
+            currentWeek: Math.min(maxW, Math.max(1, Number(s.currentWeek) || 1)),
+            violations: s.violations || {},
+            handRaises: s.handRaises || {}
+          };
+        });
+        return true;
+      } catch (err) {
+        console.warn('Lỗi đọc localStorage:', err);
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // 3. SAMPLE DATA (6 HỌC SINH — DỮ LIỆU SINH ĐỘNG HK1 T4 & HK2 T3)
+    // =========================================================================
+    function loadSampleScenario() {
+      state.activeSemester = 1;
+      state.searchQuery = '';
+      state.filterGroup = 'ALL';
+      state.rules = DEFAULT_RULES.map(r => ({ ...r }));
+      state.students = [
+        { id: 'st_1', name: 'Nguyễn Minh Anh', group: 'Tổ 1' },
+        { id: 'st_2', name: 'Trần Quốc Bảo', group: 'Tổ 1' },
+        { id: 'st_3', name: 'Lê Thùy Dương', group: 'Tổ 2' },
+        { id: 'st_4', name: 'Phạm Gia Huy', group: 'Tổ 2' },
+        { id: 'st_5', name: 'Vũ Khánh Linh', group: 'Tổ 3' },
+        { id: 'st_6', name: 'Đặng Hoàng Nam', group: 'Tổ 3' }
+      ];
+
+      state.semesters = {
+        1: {
+          currentWeek: 4,
+          violations: {
+            st_1: [
+              { id: uid('v'), week: 2, ruleId: 'rule_late', count: 2, note: 'Muộn thứ 2 & thứ 5' },
+              { id: uid('v'), week: 3, ruleId: 'rule_homework', count: 1, note: 'Môn Toán' }
+            ],
+            st_2: [
+              { id: uid('v'), week: 1, ruleId: 'rule_uniform', count: 2, note: '' },
+              { id: uid('v'), week: 2, ruleId: 'rule_talking', count: 3, note: 'Giờ Sinh hoạt & Văn' },
+              { id: uid('v'), week: 2, ruleId: 'rule_phone', count: 1, note: '' },
+              { id: uid('v'), week: 4, ruleId: 'rule_late', count: 2, note: 'Đi muộn liên tiếp' }
+            ],
+            st_3: [],
+            st_4: [
+              { id: uid('v'), week: 3, ruleId: 'rule_duty', count: 1, note: 'Quên lau bảng' },
+              { id: uid('v'), week: 4, ruleId: 'rule_homework', count: 2, note: 'Toán & Anh' }
+            ],
+            st_5: [
+              { id: uid('v'), week: 2, ruleId: 'rule_absent', count: 1, note: 'Nghỉ chiều thứ 4' },
+              { id: uid('v'), week: 3, ruleId: 'rule_late', count: 1, note: '' },
+              { id: uid('v'), week: 4, ruleId: 'rule_talking', count: 2, note: '' }
+            ],
+            st_6: [
+              { id: uid('v'), week: 2, ruleId: 'rule_homework', count: 2, note: '' }
+            ]
+          },
+          handRaises: {
+            st_1: { 4: 3 },
+            st_2: { 3: 2, 4: 4 },
+            st_3: { 2: 2, 3: 2, 4: 3 },
+            st_4: { 4: 2 },
+            st_5: { 3: 1, 4: 3 },
+            st_6: { 4: 4 }
+          }
+        },
+        2: {
+          currentWeek: 3,
+          violations: {
+            st_1: [
+              { id: uid('v'), week: 1, ruleId: 'rule_late', count: 1, note: '' }
+            ],
+            st_2: [
+              { id: uid('v'), week: 1, ruleId: 'rule_homework', count: 2, note: '' },
+              { id: uid('v'), week: 2, ruleId: 'rule_talking', count: 2, note: '' }
+            ],
+            st_3: [],
+            st_4: [
+              { id: uid('v'), week: 1, ruleId: 'rule_duty', count: 1, note: '' },
+              { id: uid('v'), week: 2, ruleId: 'rule_phone', count: 1, note: '' }
+            ],
+            st_5: [
+              { id: uid('v'), week: 1, ruleId: 'rule_absent', count: 1, note: '' },
+              { id: uid('v'), week: 2, ruleId: 'rule_late', count: 2, note: '' }
+            ],
+            st_6: [
+              { id: uid('v'), week: 1, ruleId: 'rule_uniform', count: 1, note: '' }
+            ]
+          },
+          handRaises: {
+            st_1: { 2: 2, 3: 2 },
+            st_2: { 3: 4 },
+            st_3: { 1: 2, 2: 2, 3: 2 },
+            st_4: { 3: 2 },
+            st_5: { 3: 2 },
+            st_6: { 2: 2, 3: 2 }
+          }
+        }
+      };
+
+      saveState();
+      showToast('Đã nạp dữ liệu mẫu (6 học sinh) cho HK1 (Tuần 4/18) & HK2 (Tuần 3/17)!', 'indigo');
+      render();
+    }
+
+    // =========================================================================
+    // 4. CORE ENGINE: DYNAMIC RULE-BASED DEDUCTION + 2-WEEK SLIDING WINDOW
+    // =========================================================================
+    function resolveViolation(v) {
+      // Nếu gắn với ruleId trong Quy chế chung -> luôn lấy tên & điểm trừ MỚI NHẤT từ state.rules
+      if (v.ruleId) {
+        const rule = state.rules.find(r => r.id === v.ruleId);
+        if (rule) {
+          const pts = Math.max(0, Number(rule.points) || 0);
+          const cnt = Math.max(1, parseInt(v.count, 10) || 1);
+          return { ...v, name: rule.name, category: rule.category, points: pts, count: cnt, totalDeduct: pts * cnt };
+        }
+      }
+      const pts = Math.max(0, Number(v.customPoints) || 0);
+      const cnt = Math.max(1, parseInt(v.count, 10) || 1);
+      return { ...v, name: v.customName || 'Lỗi khác', category: 'Khác', points: pts, count: cnt, totalDeduct: pts * cnt };
+    }
+
+    function getConductBadge(avgScore) {
+      if (avgScore >= 8.5) return { code: 'TOT', label: 'Tốt', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+      if (avgScore >= 7.0) return { code: 'KHA', label: 'Khá', color: 'bg-sky-100 text-sky-800 border-sky-200' };
+      if (avgScore >= 5.0) return { code: 'DAT', label: 'Đạt', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      return { code: 'CHUA_DAT', label: 'Chưa đạt', color: 'bg-rose-100 text-rose-800 border-rose-200' };
+    }
+
+    function computeFullYearConduct(hk1Code, hk2Code) {
+      if (hk2Code === 'TOT' && (hk1Code === 'TOT' || hk1Code === 'KHA')) {
+        return { code: 'TOT', label: 'Tốt', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+      }
+      if (
+        (hk2Code === 'KHA' && (hk1Code === 'TOT' || hk1Code === 'KHA' || hk1Code === 'DAT')) ||
+        (hk2Code === 'DAT' && hk1Code === 'TOT') ||
+        (hk2Code === 'TOT' && (hk1Code === 'DAT' || hk1Code === 'CHUA_DAT'))
+      ) {
+        return { code: 'KHA', label: 'Khá', color: 'bg-sky-100 text-sky-800 border-sky-200' };
+      }
+      if (
+        (hk2Code === 'DAT' && (hk1Code === 'KHA' || hk1Code === 'DAT' || hk1Code === 'CHUA_DAT')) ||
+        (hk2Code === 'KHA' && hk1Code === 'CHUA_DAT')
+      ) {
+        return { code: 'DAT', label: 'Đạt', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+      }
+      return { code: 'CHUA_DAT', label: 'Chưa đạt', color: 'bg-rose-100 text-rose-800 border-rose-200' };
+    }
+
+    function computeSemesterEngine(semId) {
+      const semData = state.semesters[semId];
+      const W = semData.currentWeek;
+      const cfg = state.config;
+      const resultsByStudent = {};
+      const globalAllocations = [];
+      const violationStats = {}; // { name: { count, totalDeduct } }
+
+      for (const student of state.students) {
+        const rawViolations = semData.violations[student.id] || [];
+        const stRaises = semData.handRaises[student.id] || {};
+        const weekly = {};
+
+        // Bước 1: Tính điểm gốc tuần 1..W theo quy chế mới: Tổng(points * count)
+        for (let w = 1; w <= W; w++) {
+          const resolvedList = rawViolations.filter(v => v.week === w).map(resolveViolation);
+          let totalDeduct = 0;
+          let totalViolationCounts = 0;
+
+          resolvedList.forEach(rv => {
+            totalDeduct += rv.totalDeduct;
+            totalViolationCounts += rv.count;
+            if (!violationStats[rv.name]) violationStats[rv.name] = { count: 0, totalDeduct: 0 };
+            violationStats[rv.name].count += rv.count;
+            violationStats[rv.name].totalDeduct += rv.totalDeduct;
+          });
+
+          const rawBase = 10 - totalDeduct;
+          const baseScore = cfg.floorMin0 ? Math.max(0, rawBase) : rawBase;
+          const handRaises = Math.max(0, parseInt(stRaises[w] || 0, 10) || 0);
+
+          weekly[w] = {
+            week: w,
+            violations: resolvedList,
+            totalViolationCounts,
+            totalDeduct,
+            baseScore,
+            handRaises,
+            bonusReceived: 0,
+            bonusSources: [],
+            outgoingEvents: [],
+            finalScore: baseScore
+          };
+        }
+
+        // Bước 2: Phân bổ điểm bù theo cửa sổ trượt tối đa 2 tuần (chỉ trong nội bộ học kì)
+        let oddCarry = 0;
+        let stars = 0;
+        let totalBonusSaved = 0;
+        let totalHandRaises = 0;
+
+        for (let w = 1; w <= W; w++) {
+          if (!cfg.carryOverOdd) oddCarry = 0;
+
+          const raises = weekly[w].handRaises;
+          totalHandRaises += raises;
+          const totalPool = oddCarry + raises;
+          const bonusesEarned = Math.floor(totalPool / 2);
+          oddCarry = totalPool % 2;
+
+          for (let b = 0; b < bonusesEarned; b++) {
+            const windowWeeks = [];
+            if (w - 2 >= 1) windowWeeks.push(w - 2);
+            if (w - 1 >= 1) windowWeeks.push(w - 1);
+
+            // Chỉ bơm vào W-2, W-1 nếu tuần đó còn < 10đ
+            const candidates = windowWeeks.filter(tw => weekly[tw].finalScore < 10);
+
+            if (candidates.length > 0) {
+              if (cfg.priorityMode === 'oldest') {
+                candidates.sort((a, b2) => a - b2);
+              } else {
+                candidates.sort((a, b2) => {
+                  if (weekly[a].finalScore !== weekly[b2].finalScore) return weekly[a].finalScore - weekly[b2].finalScore;
+                  return a - b2;
+                });
+              }
+
+              const targetWeek = candidates[0];
+              const beforeScore = weekly[targetWeek].finalScore;
+              const addPts = Math.min(1, 10 - beforeScore); // Giữ trần 10đ cho tuần cũ
+              weekly[targetWeek].bonusReceived += addPts;
+              weekly[targetWeek].finalScore += addPts;
+              const afterScore = weekly[targetWeek].finalScore;
+              totalBonusSaved += addPts;
+
+              const reason = cfg.priorityMode === 'oldest'
+                ? (targetWeek === w - 2 ? 'Ưu tiên tuần sắp hết hạn (W-2)' : 'Bù sang tuần W-1')
+                : 'Ưu tiên tuần điểm thấp nhất';
+
+              weekly[targetWeek].bonusSources.push({ fromWeek: w, points: addPts, reason });
+              weekly[w].outgoingEvents.push({ type: 'allocated', targetWeek, points: addPts, beforeScore, afterScore });
+
+              globalAllocations.push({
+                studentId: student.id,
+                studentName: student.name,
+                group: student.group,
+                sourceWeek: w,
+                targetWeek,
+                points: addPts,
+                beforeScore,
+                afterScore,
+                type: 'allocated',
+                reason
+              });
+            } else {
+              // Điểm bù dư khi W-2 & W-1 đều đã đạt 10đ
+              if (cfg.excessMode === 'current_week' && weekly[w].finalScore < 10) {
+                const beforeScore = weekly[w].finalScore;
+                const addPts = Math.min(1, 10 - beforeScore);
+                weekly[w].bonusReceived += addPts;
+                weekly[w].finalScore += addPts;
+                totalBonusSaved += addPts;
+                weekly[w].bonusSources.push({ fromWeek: w, points: addPts, reason: 'W-2 & W-1 đủ 10đ → Bù tuần hiện tại' });
+                weekly[w].outgoingEvents.push({ type: 'allocated', targetWeek: w, points: addPts, beforeScore, afterScore: weekly[w].finalScore });
+                globalAllocations.push({
+                  studentId: student.id, studentName: student.name, group: student.group,
+                  sourceWeek: w, targetWeek: w, points: addPts, beforeScore, afterScore: weekly[w].finalScore,
+                  type: 'current_week', reason: 'Tuần cũ đã đủ 10đ → Bù trực tiếp tuần hiện tại'
+                });
+              } else if (cfg.excessMode === 'over_cap') {
+                const beforeScore = weekly[w].finalScore;
+                weekly[w].bonusReceived += 1;
+                weekly[w].finalScore += 1;
+                totalBonusSaved += 1;
+                weekly[w].bonusSources.push({ fromWeek: w, points: 1, reason: 'Cộng vượt trần >10đ vào tuần hiện tại' });
+                weekly[w].outgoingEvents.push({ type: 'allocated', targetWeek: w, points: 1, beforeScore, afterScore: weekly[w].finalScore });
+                globalAllocations.push({
+                  studentId: student.id, studentName: student.name, group: student.group,
+                  sourceWeek: w, targetWeek: w, points: 1, beforeScore, afterScore: weekly[w].finalScore,
+                  type: 'over_cap', reason: 'Cộng vượt trần >10đ vào tuần hiện tại'
+                });
+              } else {
+                // Mặc định: Quy đổi Sao khen thưởng ⭐
+                stars += 1;
+                weekly[w].outgoingEvents.push({ type: 'star' });
+                globalAllocations.push({
+                  studentId: student.id, studentName: student.name, group: student.group,
+                  sourceWeek: w, targetWeek: null, points: 1,
+                  type: 'star', reason: 'Tuần cũ đã đủ 10đ → Đổi thành +1 Sao khen thưởng ⭐'
+                });
+              }
+            }
+          }
+        }
+
+        // Bước 3: Tổng hợp học kì
+        let sumScores = 0, totalDeductSem = 0, totalViolationCountsSem = 0;
+        for (let w = 1; w <= W; w++) {
+          sumScores += weekly[w].finalScore;
+          totalDeductSem += weekly[w].totalDeduct;
+          totalViolationCountsSem += weekly[w].totalViolationCounts;
+        }
+        const avgScore = W > 0 ? sumScores / W : 10;
+        const conduct = getConductBadge(avgScore);
+
+        resultsByStudent[student.id] = {
+          student,
+          weekly,
+          oddCarry,
+          stars,
+          totalBonusSaved,
+          totalDeductSem,
+          totalViolationCountsSem,
+          totalHandRaises,
+          sumScores,
+          weeksCount: W,
+          avgScore,
+          conduct
+        };
+      }
+
+      globalAllocations.sort((a, b) => b.sourceWeek - a.sourceWeek);
+      return { semId, currentWeek: W, maxWeeks: SEMESTER_META[semId].maxWeeks, resultsByStudent, globalAllocations, violationStats };
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION & DIRECT MUTATIONS
+    // =========================================================================
+    function switchSemester(semId) {
+      if (state.activeSemester === semId) return;
+      state.activeSemester = semId;
+      saveState();
+      showToast(`Đã chuyển sang ${SEMESTER_META[semId].name} (${SEMESTER_META[semId].maxWeeks} tuần).`, semId === 1 ? 'indigo' : 'emerald');
+      render();
+    }
+
+    function changeWeek(delta) {
+      const semId = state.activeSemester;
+      const maxW = SEMESTER_META[semId].maxWeeks;
+      const next = state.semesters[semId].currentWeek + delta;
+      if (next < 1 || next > maxW) return;
+      state.semesters[semId].currentWeek = next;
+      saveState();
+      render();
+    }
+
+    function jumpToWeek(val) {
+      const semId = state.activeSemester;
+      const maxW = SEMESTER_META[semId].maxWeeks;
+      state.semesters[semId].currentWeek = Math.min(maxW, Math.max(1, parseInt(val, 10) || 1));
+      saveState();
+      render();
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      render();
+    }
+
+    function toggleConfigPanel() {
+      state.configOpen = !state.configOpen;
+      render();
+    }
+
+    function updateConfig(key, value) {
+      state.config[key] = value;
+      saveState();
+      showToast('Đã cập nhật quy tắc biên và tính lại toàn bộ bảng điểm.', 'indigo');
+      render();
+    }
+
+    function setHandRaises(semId, studentId, week, newValue, reopenCellModal = false) {
+      const sem = state.semesters[semId];
+      if (!sem.handRaises[studentId]) sem.handRaises[studentId] = {};
+      sem.handRaises[studentId][week] = Math.max(0, parseInt(newValue, 10) || 0);
+      lastHighlight = { studentId, week };
+      saveState();
+      render();
+      if (reopenCellModal) openCellModal(semId, studentId, week);
+    }
+
+    function stepHandRaises(semId, studentId, week, delta, reopenCellModal = false) {
+      const sem = state.semesters[semId];
+      const cur = Math.max(0, parseInt((sem.handRaises[studentId] || {})[week] || 0, 10) || 0);
+      setHandRaises(semId, studentId, week, Math.max(0, cur + delta), reopenCellModal);
+    }
+
+    function stepViolationCount(semId, studentId, violationId, delta, reopenCellModalWeek = null) {
+      const sem = state.semesters[semId];
+      const list = sem.violations[studentId] || [];
+      const item = list.find(v => v.id === violationId);
+      if (!item) return;
+
+      const nextCount = (parseInt(item.count, 10) || 1) + delta;
+      if (nextCount <= 0) {
+        sem.violations[studentId] = list.filter(v => v.id !== violationId);
+        showToast('Đã xóa lỗi vi phạm!', 'emerald');
+      } else {
+        item.count = nextCount;
+      }
+      lastHighlight = { studentId, week: item.week };
+      saveState();
+      render();
+      if (reopenCellModalWeek !== null) openCellModal(semId, studentId, reopenCellModalWeek);
+    }
+
+    function removeViolation(semId, studentId, violationId, reopenCellModalWeek = null) {
+      const sem = state.semesters[semId];
+      const list = sem.violations[studentId] || [];
+      const item = list.find(v => v.id === violationId);
+      sem.violations[studentId] = list.filter(v => v.id !== violationId);
+      if (item) lastHighlight = { studentId, week: item.week };
+      saveState();
+      showToast('Đã xóa lỗi và tự động tính lại điểm!', 'emerald');
+      render();
+      if (reopenCellModalWeek !== null) openCellModal(semId, studentId, reopenCellModalWeek);
+    }
+
+    // =========================================================================
+    // 6. MODAL QUY CHẾ LỖI & MỨC TRỪ ĐIỂM
+    // =========================================================================
+    function openRulesModal() {
+      renderRulesTable();
+      openModal('modal-rules');
+    }
+
+    function renderRulesTable() {
+      const tbody = document.getElementById('rules-table-body');
+      const cats = ['Nề nếp', 'Học tập', 'Kỷ luật', 'Vệ sinh', 'Khác'];
+      tbody.innerHTML = state.rules.map(r => `
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-3 py-2">
+            <input type="text" value="${escapeHtml(r.name)}" onchange="updateRuleField('${r.id}', 'name', this.value)"
+              class="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </td>
+          <td class="px-3 py-2">
+            <select onchange="updateRuleField('${r.id}', 'category', this.value)"
+              class="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white">
+              ${cats.map(c => `<option value="${c}" ${r.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </td>
+          <td class="px-3 py-2 text-center">
+            <div class="inline-flex items-center gap-1">
+              <span class="text-xs font-bold text-rose-500">−</span>
+              <input type="number" step="0.5" min="0.5" value="${r.points}" onchange="updateRuleField('${r.id}', 'points', this.value)"
+                class="w-16 text-center rounded-lg border border-rose-200 bg-rose-50/50 px-2 py-1.5 text-sm font-extrabold text-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+              <span class="text-xs font-bold text-slate-400">đ</span>
+            </div>
+          </td>
+          <td class="px-3 py-2 text-center">
+            <button onclick="deleteRule('${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-100 transition">Xóa</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updateRuleField(ruleId, field, value) {
+      const rule = state.rules.find(r => r.id === ruleId);
+      if (!rule) return;
+      if (field === 'points') {
+        const num = parseFloat(value);
+        if (isNaN(num) || num <= 0) return;
+        rule.points = num;
+      } else if (field === 'name') {
+        if (!value.trim()) return;
+        rule.name = value.trim();
+      } else {
+        rule[field] = value;
+      }
+      saveState();
+      showToast('Đã cập nhật quy chế — toàn bộ điểm liên quan đã được tính lại!', 'indigo');
+      render();
+    }
+
+    function handleAddRule(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-rule-name').value.trim();
+      const category = document.getElementById('new-rule-category').value;
+      const points = parseFloat(document.getElementById('new-rule-points').value);
+      if (!name || isNaN(points) || points <= 0) return;
+
+      state.rules.push({ id: uid('rule'), name, category, points });
+      document.getElementById('new-rule-name').value = '';
+      document.getElementById('new-rule-points').value = '2';
+      saveState();
+      renderRulesTable();
+      render();
+      showToast(`Đã thêm lỗi "${name}" (-${fmtNum(points)}đ/lần) vào quy chế.`, 'emerald');
+    }
+
+    function deleteRule(ruleId) {
+      // Giữ lại snapshot tên & điểm cho các bản ghi cũ trước khi xóa rule khỏi danh mục
+      const rule = state.rules.find(r => r.id === ruleId);
+      if (rule) {
+        [1, 2].forEach(semId => {
+          Object.values(state.semesters[semId].violations).forEach(list => {
+            list.forEach(v => {
+              if (v.ruleId === ruleId) {
+                v.ruleId = null;
+                v.customName = rule.name;
+                v.customPoints = rule.points;
+              }
+            });
+          });
+        });
+      }
+      state.rules = state.rules.filter(r => r.id !== ruleId);
+      saveState();
+      renderRulesTable();
+      render();
+      showToast('Đã xóa lỗi khỏi quy chế chung.', 'slate');
+    }
+
+    function restoreDefaultRules() {
+      state.rules = DEFAULT_RULES.map(r => ({ ...r }));
+      saveState();
+      renderRulesTable();
+      render();
+      showToast('Đã khôi phục quy chế 8 lỗi mặc định.', 'amber');
+    }
+
+    // =========================================================================
+    // 7. MODAL GHI LỖI CHO HỌC SINH
+    // =========================================================================
+    function openViolationModal(semId, studentId, week) {
+      const st = state.students.find(s => s.id === studentId);
+      if (!st) return;
+
+      modalViolationCtx = {
+        semId,
+        studentId,
+        week,
+        mode: state.rules.length > 0 ? 'catalog' : 'custom',
+        selectedRuleId: state.rules.length > 0 ? state.rules[0].id : null
+      };
+
+      document.getElementById('violation-modal-title').textContent = `Ghi lỗi cho ${st.name} (${SEMESTER_META[semId].shortName} — Tuần ${week})`;
+      document.getElementById('input-violation-count').value = '1';
+      document.getElementById('input-violation-note').value = '';
+      document.getElementById('input-custom-vname').value = '';
+      document.getElementById('input-custom-vpoints').value = '2';
+      document.getElementById('chk-save-custom-rule').checked = true;
+
+      switchViolationMode(modalViolationCtx.mode);
+      openModal('modal-add-violation');
+    }
+
+    function switchViolationMode(mode) {
+      modalViolationCtx.mode = mode;
+      document.getElementById('vtab-catalog').className = mode === 'catalog'
+        ? 'py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-xs transition'
+        : 'py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('vtab-custom').className = mode === 'custom'
+        ? 'py-2 rounded-lg text-xs font-bold bg-white text-amber-700 shadow-xs transition'
+        : 'py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+
+      document.getElementById('vpanel-catalog').classList.toggle('hidden', mode !== 'catalog');
+      document.getElementById('vpanel-custom').classList.toggle('hidden', mode !== 'custom');
+
+      renderViolationRuleChips();
+      updateViolationPreview();
+    }
+
+    function renderViolationRuleChips() {
+      const container = document.getElementById('violation-rule-chips');
+      container.innerHTML = state.rules.map(r => {
+        const active = modalViolationCtx.selectedRuleId === r.id;
+        return `
+          <button type="button" onclick="selectViolationRule('${r.id}')"
+            class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition ${active ? 'bg-rose-600 text-white border-rose-600 shadow-sm' : 'bg-white text-slate-800 border-slate-200 hover:border-rose-300 hover:bg-rose-50/40'}">
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate">${escapeHtml(r.name)}</div>
+              <div class="text-[10px] ${active ? 'text-rose-100' : 'text-slate-400'}">${escapeHtml(r.category)}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg text-xs font-extrabold shrink-0 ${active ? 'bg-rose-800/70 text-white' : 'bg-rose-100 text-rose-700'}">-${fmtNum(r.points)}đ</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectViolationRule(ruleId) {
+      modalViolationCtx.selectedRuleId = ruleId;
+      renderViolationRuleChips();
+      updateViolationPreview();
+    }
+
+    function stepModalViolationCount(delta) {
+      const input = document.getElementById('input-violation-count');
+      const next = Math.max(1, (parseInt(input.value, 10) || 1) + delta);
+      input.value = next;
+      updateViolationPreview();
+    }
+
+    function updateViolationPreview() {
+      const count = Math.max(1, parseInt(document.getElementById('input-violation-count').value, 10) || 1);
+      let pts = 0;
+      let existingCount = 0;
+
+      const list = (state.semesters[modalViolationCtx.semId].violations[modalViolationCtx.studentId] || [])
+        .filter(v => v.week === modalViolationCtx.week);
+
+      if (modalViolationCtx.mode === 'catalog') {
+        const rule = state.rules.find(r => r.id === modalViolationCtx.selectedRuleId);
+        pts = rule ? Number(rule.points) : 0;
+        const found = list.find(v => v.ruleId === modalViolationCtx.selectedRuleId);
+        if (found) existingCount = found.count;
+      } else {
+        pts = Math.max(0, parseFloat(document.getElementById('input-custom-vpoints').value) || 0);
+      }
+
+      document.getElementById('violation-calc-formula').textContent = `-${fmtNum(pts)}đ × ${count} lần = -${fmtNum(pts * count)}đ`;
+
+      const notice = document.getElementById('violation-existing-notice');
+      if (existingCount > 0) {
+        notice.textContent = `HS đã có ${existingCount} lần lỗi này trong tuần — sẽ cộng dồn thêm ${count} lần (thành ${existingCount + count} lần)`;
+        notice.classList.remove('hidden');
+      } else {
+        notice.classList.add('hidden');
+      }
+    }
+
+    function submitViolationModal() {
+      const { semId, studentId, week, mode, selectedRuleId } = modalViolationCtx;
+      const st = state.students.find(s => s.id === studentId);
+      if (!st) return;
+
+      const count = Math.max(1, parseInt(document.getElementById('input-violation-count').value, 10) || 1);
+      const note = document.getElementById('input-violation-note').value.trim();
+      const sem = state.semesters[semId];
+      if (!sem.violations[studentId]) sem.violations[studentId] = [];
+
+      if (mode === 'catalog') {
+        const rule = state.rules.find(r => r.id === selectedRuleId);
+        if (!rule) { showToast('Vui lòng chọn một lỗi trong quy chế!', 'rose'); return; }
+
+        const existing = sem.violations[studentId].find(v => v.week === week && v.ruleId === rule.id);
+        if (existing) {
+          existing.count = (parseInt(existing.count, 10) || 1) + count;
+          if (note) existing.note = existing.note ? `${existing.note}; ${note}` : note;
+        } else {
+          sem.violations[studentId].push({ id: uid('v'), week, ruleId: rule.id, count, note });
+        }
+        showToast(`Đã ghi "${rule.name}" (-${fmtNum(rule.points)}đ × ${count}) cho ${st.name}`, 'rose');
+      } else {
+        const customName = document.getElementById('input-custom-vname').value.trim();
+        const customPoints = parseFloat(document.getElementById('input-custom-vpoints').value);
+        if (!customName || isNaN(customPoints) || customPoints <= 0) {
+          showToast('Vui lòng nhập đầy đủ tên lỗi và mức trừ hợp lệ!', 'rose');
+          return;
+        }
+
+        if (document.getElementById('chk-save-custom-rule').checked) {
+          const newRule = { id: uid('rule'), name: customName, category: 'Khác', points: customPoints };
+          state.rules.push(newRule);
+          sem.violations[studentId].push({ id: uid('v'), week, ruleId: newRule.id, count, note });
+        } else {
+          sem.violations[studentId].push({ id: uid('v'), week, ruleId: null, customName, customPoints, count, note });
+        }
+        showToast(`Đã ghi lỗi "${customName}" (-${fmtNum(customPoints)}đ × ${count}) cho ${st.name}`, 'rose');
+      }
+
+      lastHighlight = { studentId, week };
+      saveState();
+      closeModal('modal-add-violation');
+      render();
+    }
+
+    // =========================================================================
+    // 8. MODAL NẠP DANH SÁCH HỌC SINH & EXPORT CSV
+    // =========================================================================
+    function openImportModal() {
+      document.getElementById('import-textarea').value = '';
+      document.getElementById('import-file-input').value = '';
+      document.getElementById('quick-student-name').value = '';
+      updateImportPreview();
+      switchImportTab('paste');
+      openModal('modal-import-students');
+    }
+
+    function switchImportTab(tab) {
+      ['paste', 'file', 'single'].forEach(t => {
+        document.getElementById(`itab-${t}`).className = t === tab
+          ? 'py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-xs transition'
+          : 'py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+        document.getElementById(`ipanel-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.getElementById('btn-confirm-bulk-import').classList.toggle('hidden', tab === 'single');
+    }
+
+    function parseStudentLines(rawText) {
+      const lines = rawText.split(/\r?\n/);
+      const parsed = [];
+      for (let line of lines) {
+        line = line.trim();
+        if (!line || /^(stt|họ\s*và\s*tên|họ\s*tên|name)/i.test(line)) continue;
+        line = line.replace(/^\d+\s*[\.\)\-\t,]\s*/, '').trim();
+        if (!line) continue;
+        let name = line, group = 'Tổ 1';
+        const parts = line.split(/[,;\t]|(?:\s+-\s+)/).map(p => p.trim()).filter(Boolean);
+        if (parts.length >= 2) { name = parts[0]; group = parts[1]; }
+        if (name) parsed.push({ name, group });
+      }
+      return parsed;
+    }
+
+    function updateImportPreview() {
+      const list = parseStudentLines(document.getElementById('import-textarea').value);
+      document.getElementById('import-preview-badge').textContent = `${list.length} HS hợp lệ`;
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('import-textarea').value = e.target.result || '';
+        updateImportPreview();
+        switchImportTab('paste');
+        showToast(`Đã đọc tệp "${file.name}". Bấm Nạp danh sách để áp dụng.`, 'indigo');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function confirmBulkImport() {
+      const parsed = parseStudentLines(document.getElementById('import-textarea').value);
+      if (parsed.length === 0) { showToast('Chưa có tên học sinh hợp lệ nào!', 'rose'); return; }
+      const mode = document.querySelector('input[name="import-mode"]:checked').value;
+      const newStudents = parsed.map(item => ({ id: uid('st'), name: item.name, group: item.group }));
+
+      if (mode === 'replace') {
+        state.students = newStudents;
+        state.semesters = {
+          1: { currentWeek: 1, violations: {}, handRaises: {} },
+          2: { currentWeek: 1, violations: {}, handRaises: {} }
+        };
+        showToast(`Đã thay thế bằng ${newStudents.length} học sinh mới.`, 'emerald');
+      } else {
+        state.students = [...state.students, ...newStudents];
+        showToast(`Đã thêm nối tiếp ${newStudents.length} học sinh.`, 'emerald');
+      }
+      saveState();
+      closeModal('modal-import-students');
+      render();
+    }
+
+    function handleQuickAddStudent() {
+      const nameInput = document.getElementById('quick-student-name');
+      const name = nameInput.value.trim();
+      const group = document.getElementById('quick-student-group').value;
+      if (!name) { showToast('Vui lòng nhập họ tên học sinh!', 'rose'); return; }
+      state.students.push({ id: uid('st'), name, group });
+      nameInput.value = '';
+      saveState();
+      showToast(`Đã thêm ${name} (${group}) vào lớp.`, 'emerald');
+      render();
+    }
+
+    function requestDeleteStudent(studentId) {
+      const st = state.students.find(s => s.id === studentId);
+      if (!st) return;
+      document.getElementById('confirm-action-title').textContent = 'Xác nhận xóa học sinh?';
+      document.getElementById('confirm-action-text').textContent = `Toàn bộ dữ liệu điểm HK1 & HK2 của "${st.name}" sẽ bị xóa.`;
+      pendingConfirmAction = () => {
+        state.students = state.students.filter(s => s.id !== studentId);
+        [1, 2].forEach(sid => {
+          delete state.semesters[sid].violations[studentId];
+          delete state.semesters[sid].handRaises[studentId];
+        });
+        saveState();
+        showToast(`Đã xóa học sinh ${st.name}.`, 'slate');
+        render();
+      };
+      openModal('modal-confirm-action');
+    }
+
+    function executeConfirmAction() {
+      if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+      pendingConfirmAction = null;
+      closeModal('modal-confirm-action');
+    }
+
+    function toggleExportMenu(forceState) {
+      const menu = document.getElementById('export-dropdown-menu');
+      if (typeof forceState === 'boolean') menu.classList.toggle('hidden', !forceState);
+      else menu.classList.toggle('hidden');
+    }
+    document.addEventListener('click', e => {
+      const wrapper = document.getElementById('export-dropdown-wrapper');
+      if (wrapper && !wrapper.contains(e.target)) toggleExportMenu(false);
+    });
+
+    function downloadSampleCsv() {
+      const csv = '\uFEFFHọ và tên,Tổ\nNguyễn Minh Anh,Tổ 1\nTrần Quốc Bảo,Tổ 1\nLê Thùy Dương,Tổ 2\nPhạm Gia Huy,Tổ 2\nVũ Khánh Linh,Tổ 3\nĐặng Hoàng Nam,Tổ 3\n';
+      triggerDownload(csv, 'mau_danh_sach_hoc_sinh.csv');
+    }
+
+    function exportCurrentSemesterCsv() {
+      const semId = state.activeSemester;
+      const semMeta = SEMESTER_META[semId];
+      const engine = computeSemesterEngine(semId);
+      const headers = ['STT', 'Họ và tên', 'Tổ'];
+      for (let w = 1; w <= semMeta.maxWeeks; w++) headers.push(`Tuần ${w}`);
+      headers.push(`ĐTB ${semMeta.shortName}`, 'Tổng điểm trừ', 'Điểm cứu được', 'Sao ⭐', `Xếp loại ${semMeta.shortName}`);
+
+      const rows = [headers];
+      state.students.forEach((st, idx) => {
+        const d = engine.resultsByStudent[st.id];
+        const row = [idx + 1, `"${st.name}"`, `"${st.group}"`];
+        for (let w = 1; w <= semMeta.maxWeeks; w++) row.push(w <= engine.currentWeek ? fmtNum(d.weekly[w].finalScore) : '');
+        row.push(d.avgScore.toFixed(2), fmtNum(d.totalDeductSem), fmtNum(d.totalBonusSaved), d.stars, `"${d.conduct.label}"`);
+        rows.push(row);
+      });
+      triggerDownload('\uFEFF' + rows.map(r => r.join(',')).join('\n'), `bang_diem_${semMeta.shortName}_tuan_${engine.currentWeek}.csv`);
+      showToast(`Đã xuất bảng điểm ${semMeta.name}!`, 'emerald');
+    }
+
+    function exportFullYearCsv() {
+      const e1 = computeSemesterEngine(1);
+      const e2 = computeSemesterEngine(2);
+      const headers = ['STT', 'Họ và tên', 'Tổ', 'ĐTB HK1', 'XL HK1', 'ĐTB HK2', 'XL HK2', 'Tổng lượt lỗi cả năm', 'Điểm cứu cả năm', 'Sao ⭐', 'Hạnh kiểm Cả năm (TT22)'];
+      const rows = [headers];
+      state.students.forEach((st, idx) => {
+        const d1 = e1.resultsByStudent[st.id];
+        const d2 = e2.resultsByStudent[st.id];
+        const yc = computeFullYearConduct(d1.conduct.code, d2.conduct.code);
+        rows.push([
+          idx + 1, `"${st.name}"`, `"${st.group}"`,
+          d1.avgScore.toFixed(2), `"${d1.conduct.label}"`,
+          d2.avgScore.toFixed(2), `"${d2.conduct.label}"`,
+          d1.totalViolationCountsSem + d2.totalViolationCountsSem,
+          fmtNum(d1.totalBonusSaved + d2.totalBonusSaved),
+          d1.stars + d2.stars,
+          `"${yc.label}"`
+        ]);
+      });
+      triggerDownload('\uFEFF' + rows.map(r => r.join(',')).join('\n'), 'tong_ket_hanh_kiem_ca_nam.csv');
+      showToast('Đã xuất bảng Tổng kết Hạnh kiểm Cả năm!', 'indigo');
+    }
+
+    function triggerDownload(content, filename) {
+      const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 9. MODAL CHI TIẾT Ô TUẦN TRONG MA TRẬN
+    // =========================================================================
+    function openCellModal(semId, studentId, week) {
+      const engine = computeSemesterEngine(semId);
+      const W = engine.currentWeek;
+      const data = engine.resultsByStudent[studentId];
+      if (!data || week > W) return;
+      const wd = data.weekly[week];
+
+      let badge = '';
+      if (week <= W - 3) badge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600">🔒 Đã khóa cứng</span>';
+      else if (week === W - 2) badge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-700">🟠 Tuần W-2 (Sắp hết hạn cứu điểm)</span>';
+      else if (week === W - 1) badge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">🟢 Tuần W-1 (Còn hạn cứu điểm)</span>';
+      else badge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">🔵 Tuần hiện tại</span>';
+
+      document.getElementById('cell-modal-title').textContent = `${data.student.name} — ${SEMESTER_META[semId].name}, Tuần ${week}`;
+      document.getElementById('cell-modal-subtitle').innerHTML = badge;
+
+      const vHtml = wd.violations.length > 0
+        ? wd.violations.map(v => `
+            <li class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0 text-xs">
+              <div class="min-w-0">
+                <div class="font-bold text-slate-800">${escapeHtml(v.name)} <span class="text-rose-600">(-${fmtNum(v.points)}đ × ${v.count} = -${fmtNum(v.totalDeduct)}đ)</span></div>
+                ${v.note ? `<div class="text-[11px] text-slate-500">Ghi chú: ${escapeHtml(v.note)}</div>` : ''}
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="stepViolationCount(${semId}, '${studentId}', '${v.id}', -1, ${week})" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">−</button>
+                <span class="w-5 text-center font-bold">${v.count}</span>
+                <button onclick="stepViolationCount(${semId}, '${studentId}', '${v.id}', 1, ${week})" class="w-6 h-6 rounded-md bg-rose-100 hover:bg-rose-200 font-bold text-rose-700">+</button>
+                <button onclick="removeViolation(${semId}, '${studentId}', '${v.id}', ${week})" class="ml-1 px-2 py-1 rounded-md bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white font-bold">×</button>
+              </div>
+            </li>
+          `).join('')
+        : '<li class="text-xs text-slate-400 italic py-2">Không có lỗi vi phạm nào trong tuần này.</li>';
+
+      const bHtml = wd.bonusSources.length > 0
+        ? wd.bonusSources.map(b => `<li class="text-xs text-emerald-700">• +${fmtNum(b.points)}đ từ giơ tay ở <strong>Tuần ${b.fromWeek}</strong> (${b.reason})</li>`).join('')
+        : '<li class="text-xs text-slate-400 italic">Chưa nhận điểm bù nào.</li>';
+
+      document.getElementById('cell-modal-body').innerHTML = `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="flex justify-between"><span>Điểm khởi tạo:</span><strong>10đ</strong></div>
+          <div class="flex justify-between text-rose-600"><span>Tổng điểm trừ (${wd.totalViolationCounts} lượt lỗi):</span><strong>-${fmtNum(wd.totalDeduct)}đ</strong></div>
+          <div class="flex justify-between text-emerald-600"><span>Điểm bù nhận được:</span><strong>+${fmtNum(wd.bonusReceived)}đ</strong></div>
+          <div class="pt-2 border-t border-slate-200 flex justify-between text-base font-extrabold text-slate-900">
+            <span>Điểm cuối Tuần ${week}:</span><span>${fmtNum(wd.finalScore)}đ</span>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold text-indigo-900">Số lần giơ tay tại Tuần ${week}</div>
+            <div class="text-[11px] text-indigo-700">Điều chỉnh trực tiếp để kiểm thử dòng chảy điểm bù</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="stepHandRaises(${semId}, '${studentId}', ${week}, -1, true)" class="w-8 h-8 rounded-lg bg-white border border-indigo-200 font-bold text-indigo-700 hover:bg-indigo-100">−</button>
+            <input type="number" min="0" value="${wd.handRaises}" onchange="setHandRaises(${semId}, '${studentId}', ${week}, this.value, true)"
+              class="w-12 h-8 text-center rounded-lg border border-indigo-300 bg-white font-bold text-sm" />
+            <button onclick="stepHandRaises(${semId}, '${studentId}', ${week}, 1, true)" class="w-8 h-8 rounded-lg bg-indigo-600 font-bold text-white hover:bg-indigo-700">+</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <h4 class="text-xs font-bold text-slate-600 uppercase tracking-wider">Lỗi vi phạm Tuần ${week}</h4>
+            <button onclick="closeModal('modal-cell-detail'); openViolationModal(${semId}, '${studentId}', ${week});" class="text-xs font-bold text-rose-600 hover:underline">+ Thêm lỗi vào Tuần ${week}</button>
+          </div>
+          <ul class="bg-white rounded-xl border border-slate-200 px-3.5 py-1">${vHtml}</ul>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">Lịch sử điểm bù nhận được</h4>
+          <ul class="bg-white rounded-xl border border-slate-200 px-3.5 py-2 space-y-1">${bHtml}</ul>
+        </div>
+      `;
+      openModal('modal-cell-detail');
+    }
+
+    // =========================================================================
+    // 10. UI HELPERS
+    // =========================================================================
+    function openModal(id) { const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex'); }
+    function closeModal(id) { const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
+
+    function showToast(message, tone = 'indigo') {
+      const container = document.getElementById('toast-container');
+      const colors = { indigo: 'bg-indigo-600 text-white', emerald: 'bg-emerald-600 text-white', rose: 'bg-rose-600 text-white', amber: 'bg-amber-500 text-white', slate: 'bg-slate-800 text-white' };
+      const el = document.createElement('div');
+      el.className = `toast-enter pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold ${colors[tone] || colors.indigo}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 2800);
+    }
+
+    function escapeHtml(str) { return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+    function scoreColorClass(score) {
+      if (score >= 9) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      if (score >= 7) return 'bg-amber-50 text-amber-700 border-amber-200';
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+
+    // =========================================================================
+    // 11. MAIN RENDER PIPELINE
+    // =========================================================================
+    function render() {
+      const semId = state.activeSemester;
+      const semMeta = SEMESTER_META[semId];
+      const engine = computeSemesterEngine(semId);
+
+      // Header updates
+      document.getElementById('header-rules-count').textContent = state.rules.length;
+      document.getElementById('export-sem-label').textContent = `Xuất bảng điểm ${semMeta.name} (${semMeta.maxWeeks} tuần)`;
+      document.getElementById('header-sem-summary').textContent = `Đang xem ${semMeta.name} • Tuần ${engine.currentWeek}/${semMeta.maxWeeks} • Sĩ số: ${state.students.length} HS`;
+
+      document.getElementById('btn-sem-1').className = semId === 1
+        ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-indigo-600 text-white shadow-sm transition flex items-center gap-1.5'
+        : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-white/70 transition flex items-center gap-1.5';
+      document.getElementById('btn-sem-2').className = semId === 2
+        ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-emerald-600 text-white shadow-sm transition flex items-center gap-1.5'
+        : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-white/70 transition flex items-center gap-1.5';
+
+      // Tabs styling
+      ['scoring', 'matrix', 'analytics', 'yearly'].forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const panel = document.getElementById(`tab-${t}`);
+        if (state.activeTab === t) {
+          btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white shadow-sm transition';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition';
+          panel.classList.add('hidden');
+        }
+      });
+
+      if (state.activeTab === 'scoring') renderTabScoring(engine);
+      if (state.activeTab === 'matrix') renderTabMatrix(engine);
+      if (state.activeTab === 'analytics') renderTabAnalytics(engine);
+      if (state.activeTab === 'yearly') renderTabYearly();
+
+      lastHighlight = null;
+    }
+
+    // --- TAB 1: CHẤM ĐIỂM TUẦN ---
+    function renderTabScoring(engine) {
+      const container = document.getElementById('tab-scoring');
+      const { semId, currentWeek: W, maxWeeks, resultsByStudent } = engine;
+      const semMeta = SEMESTER_META[semId];
+      const cfg = state.config;
+
+      const weekOptions = Array.from({ length: maxWeeks }, (_, i) => `<option value="${i + 1}" ${i + 1 === W ? 'selected' : ''}>Tuần ${i + 1} / ${maxWeeks}</option>`).join('');
+      const groups = [...new Set(state.students.map(s => s.group))].sort();
+      const filtered = state.students.filter(st =>
+        st.name.toLowerCase().includes(state.searchQuery.toLowerCase()) &&
+        (state.filterGroup === 'ALL' || st.group === state.filterGroup)
+      );
+
+      const controlsHtml = `
+        <!-- Thanh điều khiển tuần & Cửa sổ 2 tuần -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="changeWeek(-1)" ${W <= 1 ? 'disabled' : ''} class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 transition">← Tuần trước</button>
+              <select onchange="jumpToWeek(this.value)" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-bold cursor-pointer focus:outline-none">
+                ${weekOptions}
+              </select>
+              <button onclick="changeWeek(1)" ${W >= maxWeeks ? 'disabled' : ''} class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 transition">Sang tuần tiếp theo →</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">🔒 Khóa: ${W >= 4 ? `T1–T${W - 3}` : 'Chưa có'}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200">🟠 Sắp hết hạn (W-2): ${W >= 3 ? `T${W - 2}` : '—'}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Còn hạn (W-1): ${W >= 2 ? `T${W - 1}` : '—'}</span>
+            </div>
+          </div>
+
+          <!-- Thanh cấu hình quy tắc biên (thu gọn/mở rộng) -->
+          <div class="pt-2 border-t border-slate-100">
+            <button onclick="toggleConfigPanel()" class="flex items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800">
+              <span>⚙️ Cấu hình quy tắc biên (Sàn 0đ, Cộng dồn 1/2, Ưu tiên cứu điểm, Điểm bù dư)</span>
+              <span>${state.configOpen ? '▲ Thu gọn' : '▼ Mở rộng'}</span>
+            </button>
+            <div class="${state.configOpen ? 'grid' : 'hidden'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+              <label class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                <span class="text-xs font-bold text-slate-700">Chặn sàn 0đ/tuần</span>
+                <input type="checkbox" ${cfg.floorMin0 ? 'checked' : ''} onchange="updateConfig('floorMin0', this.checked)" class="h-4 w-4 accent-indigo-600" />
+              </label>
+              <label class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                <span class="text-xs font-bold text-slate-700">Cộng dồn lẻ (1/2) sang tuần sau</span>
+                <input type="checkbox" ${cfg.carryOverOdd ? 'checked' : ''} onchange="updateConfig('carryOverOdd', this.checked)" class="h-4 w-4 accent-indigo-600" />
+              </label>
+              <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                <div class="text-[11px] font-bold text-slate-600 mb-1">Ưu tiên phân bổ điểm bù</div>
+                <select onchange="updateConfig('priorityMode', this.value)" class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold">
+                  <option value="oldest" ${cfg.priorityMode === 'oldest' ? 'selected' : ''}>Tuần sắp hết hạn (W-2 trước W-1)</option>
+                  <option value="lowest" ${cfg.priorityMode === 'lowest' ? 'selected' : ''}>Tuần điểm thấp nhất</option>
+                </select>
+              </div>
+              <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                <div class="text-[11px] font-bold text-slate-600 mb-1">Điểm bù dư (W-2 & W-1 đủ 10đ)</div>
+                <select onchange="updateConfig('excessMode', this.value)" class="w-full text-xs rounded-lg border border-slate-300 bg-white px-2 py-1 font-semibold">
+                  <option value="stars" ${cfg.excessMode === 'stars' ? 'selected' : ''}>Chặn trần 10đ & đổi Sao ⭐</option>
+                  <option value="current_week" ${cfg.excessMode === 'current_week' ? 'selected' : ''}>Bù tuần hiện tại W (nếu &lt;10)</option>
+                  <option value="over_cap" ${cfg.excessMode === 'over_cap' ? 'selected' : ''}>Cho phép cộng vượt trần &gt;10đ</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tìm kiếm & lọc tổ -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <span class="absolute left-3.5 top-2.5 text-slate-400 text-sm">🔍</span>
+            <input type="text" value="${escapeHtml(state.searchQuery)}" oninput="state.searchQuery=this.value; render();"
+              placeholder="Tìm nhanh tên học sinh..."
+              class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <select onchange="state.filterGroup=this.value; render();" class="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-sm font-semibold text-slate-700">
+            <option value="ALL" ${state.filterGroup === 'ALL' ? 'selected' : ''}>Tất cả các tổ (${state.students.length})</option>
+            ${groups.map(g => `<option value="${escapeHtml(g)}" ${state.filterGroup === g ? 'selected' : ''}>${escapeHtml(g)}</option>`).join('')}
+          </select>
+        </div>
+      `;
+
+      if (filtered.length === 0) {
+        container.innerHTML = controlsHtml + `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">Không tìm thấy học sinh phù hợp.</div>`;
+        return;
+      }
+
+      const cardsHtml = filtered.map(st => {
+        const d = resultsByStudent[st.id];
+        const cur = d.weekly[W];
+        const w1 = W >= 2 ? d.weekly[W - 1] : null;
+        const w2 = W >= 3 ? d.weekly[W - 2] : null;
+        const popClass = lastHighlight && lastHighlight.studentId === st.id ? 'score-pop' : '';
+
+        // Dòng chảy điểm bù sinh ra trong tuần W
+        const allocByTarget = {};
+        let starCount = 0;
+        cur.outgoingEvents.forEach(ev => {
+          if (ev.type === 'allocated') allocByTarget[ev.targetWeek] = (allocByTarget[ev.targetWeek] || 0) + ev.points;
+          else if (ev.type === 'star') starCount += 1;
+        });
+        const flowBadges = Object.keys(allocByTarget).map(tw =>
+          `<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold">+${fmtNum(allocByTarget[tw])}đ → Tuần ${tw}</span>`
+        );
+        if (starCount > 0) flowBadges.push(`<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">+${starCount} ⭐</span>`);
+
+        // Danh sách lỗi tuần này với nút (-) [count] (+) trực tiếp
+        const violationsHtml = cur.violations.length > 0
+          ? cur.violations.map(v => `
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-rose-50/80 border border-rose-200 text-xs">
+                <div class="min-w-0">
+                  <span class="font-bold text-slate-800">${escapeHtml(v.name)}</span>
+                  <span class="text-rose-600 font-bold ml-1">(-${fmtNum(v.points)}đ × ${v.count} = -${fmtNum(v.totalDeduct)}đ)</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="stepViolationCount(${semId}, '${st.id}', '${v.id}', -1)" class="w-6 h-6 rounded-md bg-white border border-rose-200 font-extrabold text-rose-700 hover:bg-rose-100">−</button>
+                  <span class="w-5 text-center font-extrabold text-slate-800">${v.count}</span>
+                  <button onclick="stepViolationCount(${semId}, '${st.id}', '${v.id}', 1)" class="w-6 h-6 rounded-md bg-rose-600 font-extrabold text-white hover:bg-rose-700">+</button>
+                  <button onclick="removeViolation(${semId}, '${st.id}', '${v.id}')" class="ml-0.5 w-6 h-6 rounded-md hover:bg-rose-200 text-rose-600 font-bold">×</button>
+                </div>
+              </div>
+            `).join('')
+          : `<div class="text-xs text-slate-400 italic py-1">Chưa có vi phạm nào trong Tuần ${W}</div>`;
+
+        // Cửa sổ cứu điểm W-2 & W-1
+        const rescueBox = (wData, label, urgent) => {
+          if (!wData) return `<div class="p-2.5 rounded-xl border border-dashed border-slate-200 text-center text-[11px] text-slate-400">${label}: Chưa có</div>`;
+          const missing = Math.max(0, 10 - wData.finalScore);
+          const neededRaises = Math.ceil(missing * 2);
+          return `
+            <div class="p-2.5 rounded-xl border ${missing > 0 ? (urgent ? 'bg-orange-50 border-orange-300' : 'bg-emerald-50/60 border-emerald-200') : 'bg-slate-50 border-slate-200'}">
+              <div class="flex items-center justify-between text-xs font-bold">
+                <span class="${missing > 0 && urgent ? 'text-orange-800' : 'text-slate-700'}">${label} (T${wData.week})</span>
+                <span class="${missing > 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmtNum(wData.finalScore)}/10đ</span>
+              </div>
+              <div class="text-[11px] mt-0.5 ${missing > 0 ? 'text-slate-600' : 'text-emerald-600 font-semibold'}">
+                ${missing > 0 ? `Thiếu ${fmtNum(missing)}đ (cần ~${neededRaises} lần giơ tay)` : '✓ Đã đạt tối đa 10đ'}
+              </div>
+            </div>
+          `;
+        };
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5 flex flex-col justify-between">
+            <!-- Header thẻ -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="font-extrabold text-slate-900 text-base truncate">${escapeHtml(st.name)}</h3>
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-600">${escapeHtml(st.group)}</span>
+                  ${d.stars > 0 ? `<span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-800">⭐ ${d.stars}</span>` : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-1">
+                  Công thức T${W}: <strong class="text-slate-700">10 - ${fmtNum(cur.totalDeduct)} + ${fmtNum(cur.bonusReceived)} = ${fmtNum(cur.finalScore)}đ</strong>
+                  <span class="ml-2 px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${d.conduct.color}">${semMeta.shortName}: ${d.conduct.label} (${d.avgScore.toFixed(2)})</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <div class="px-3 py-1.5 rounded-xl border-2 text-center min-w-[64px] ${scoreColorClass(cur.finalScore)} ${popClass}">
+                  <div class="text-[10px] font-bold uppercase opacity-75">Tuần ${W}</div>
+                  <div class="text-lg font-extrabold leading-tight">${fmtNum(cur.finalScore)}đ</div>
+                </div>
+                <button onclick="requestDeleteStudent('${st.id}')" class="p-1.5 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition" title="Xóa học sinh">🗑</button>
+              </div>
+            </div>
+
+            <!-- Khối Giơ tay trong tuần -->
+            <div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-emerald-900">✋ Giơ tay Tuần ${W}</div>
+                  <div class="text-[11px] text-emerald-700">Tích lũy lẻ: <strong>${d.oddCarry}/2</strong> • Sinh ra: <strong>+${Math.floor(cur.handRaises / 2)}đ</strong></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="stepHandRaises(${semId}, '${st.id}', ${W}, -1)" class="w-8 h-8 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-extrabold hover:bg-emerald-100">−</button>
+                  <input type="number" min="0" value="${cur.handRaises}" onchange="setHandRaises(${semId}, '${st.id}', ${W}, this.value)"
+                    class="w-12 h-8 text-center rounded-lg border border-emerald-300 bg-white font-extrabold text-sm" />
+                  <button onclick="stepHandRaises(${semId}, '${st.id}', ${W}, 1)" class="w-8 h-8 rounded-lg bg-emerald-600 text-white font-extrabold hover:bg-emerald-700">+</button>
+                </div>
+              </div>
+              ${flowBadges.length > 0 ? `<div class="flex flex-wrap gap-1.5 text-[11px]">${flowBadges.join('')}</div>` : ''}
+            </div>
+
+            <!-- Khối Vi phạm tuần này -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-700">⚠️ Vi phạm tuần này (${cur.totalViolationCounts} lượt)</span>
+                <button onclick="openViolationModal(${semId}, '${st.id}', ${W})" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition">
+                  + Ghi lỗi
+                </button>
+              </div>
+              <div class="space-y-1.5">${violationsHtml}</div>
+            </div>
+
+            <!-- Khối Cửa sổ cứu điểm W-2 & W-1 -->
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+              ${rescueBox(w2, '🟠 W-2', true)}
+              ${rescueBox(w1, '🟢 W-1', false)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = controlsHtml + `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${cardsHtml}</div>`;
+    }
+
+    // --- TAB 2: MA TRẬN TUẦN ---
+    function renderTabMatrix(engine) {
+      const container = document.getElementById('tab-matrix');
+      const { semId, currentWeek: W, maxWeeks, resultsByStudent } = engine;
+      const semMeta = SEMESTER_META[semId];
+
+      let weekHeaders = '';
+      for (let w = 1; w <= maxWeeks; w++) {
+        let icon = '⚪';
+        if (w > W) icon = '⚪';
+        else if (w <= W - 3) icon = '🔒';
+        else if (w === W - 2) icon = '🟠';
+        else if (w === W - 1) icon = '🟢';
+        else icon = '🔵';
+        weekHeaders += `<th class="px-2 py-3 text-center text-xs font-bold text-slate-700 whitespace-nowrap">T${w}<div class="text-[10px] font-normal">${icon}</div></th>`;
+      }
+
+      const rows = state.students.map((st, idx) => {
+        const d = resultsByStudent[st.id];
+        let cells = '';
+        for (let w = 1; w <= maxWeeks; w++) {
+          if (w > W) {
+            cells += `<td class="px-1.5 py-2 text-center"><div class="w-11 h-10 mx-auto rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-slate-300 text-xs flex items-center justify-center">—</div></td>`;
+          } else {
+            const wd = d.weekly[w];
+            let ring = w === W ? 'ring-2 ring-indigo-500' : (w === W - 2 ? 'ring-2 ring-orange-400' : (w === W - 1 ? 'ring-1 ring-emerald-400' : ''));
+            cells += `
+              <td class="px-1.5 py-2 text-center">
+                <button onclick="openCellModal(${semId}, '${st.id}', ${w})" class="w-11 h-10 rounded-xl border font-extrabold text-xs transition hover:scale-105 ${scoreColorClass(wd.finalScore)} ${ring}">
+                  ${fmtNum(wd.finalScore)}
+                  <div class="flex justify-center gap-0.5 text-[9px] leading-none mt-0.5">
+                    ${wd.bonusReceived > 0 ? `<span class="text-emerald-700 font-bold">+${fmtNum(wd.bonusReceived)}</span>` : ''}
+                    ${wd.totalDeduct > 0 ? `<span class="text-rose-600 font-bold">-${fmtNum(wd.totalDeduct)}</span>` : ''}
+                  </div>
+                </button>
+              </td>
+            `;
+          }
+        }
+
+        return `
+          <tr class="border-t border-slate-100 hover:bg-slate-50/80">
+            <td class="px-3 py-2.5 text-xs font-bold text-slate-400 sticky left-0 bg-white z-10">${idx + 1}</td>
+            <td class="px-3 py-2.5 font-bold text-slate-900 text-sm whitespace-nowrap sticky left-8 bg-white z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
+              ${escapeHtml(st.name)}
+              <span class="block text-[11px] font-normal text-slate-400">${escapeHtml(st.group)}</span>
+            </td>
+            ${cells}
+            <td class="px-3 py-2.5 text-center font-extrabold text-slate-900 text-sm bg-slate-50/70">${d.avgScore.toFixed(2)}</td>
+            <td class="px-3 py-2.5 text-center font-bold text-rose-600 text-sm">-${fmtNum(d.totalDeductSem)}đ</td>
+            <td class="px-3 py-2.5 text-center font-bold text-emerald-600 text-sm">+${fmtNum(d.totalBonusSaved)}đ</td>
+            <td class="px-3 py-2.5 text-center font-bold text-amber-600 text-sm">${d.stars > 0 ? `⭐ ${d.stars}` : '0'}</td>
+            <td class="px-3 py-2.5 text-center whitespace-nowrap"><span class="px-2.5 py-1 rounded-full text-xs font-bold border ${d.conduct.color}">${d.conduct.label}</span></td>
+          </tr>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-slate-900 text-sm">Ma trận ${semMeta.name} (${maxWeeks} tuần — đang ở Tuần ${W})</h2>
+              <p class="text-xs text-slate-500">Bấm vào bất kỳ ô tuần nào đã diễn ra để xem/sửa số lần vi phạm, giơ tay và lịch sử điểm bù.</p>
+            </div>
+            <div class="text-[11px] font-semibold text-slate-500">🔒 Khóa &nbsp;•&nbsp; 🟠 W-2 &nbsp;•&nbsp; 🟢 W-1 &nbsp;•&nbsp; 🔵 Hiện tại &nbsp;•&nbsp; ⚪ Tương lai</div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-3 text-xs font-bold text-slate-500 sticky left-0 bg-slate-50 z-10 w-8">#</th>
+                  <th class="px-3 py-3 text-xs font-bold text-slate-700 sticky left-8 bg-slate-50 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">Học sinh</th>
+                  ${weekHeaders}
+                  <th class="px-3 py-3 text-center text-xs font-bold text-slate-700 bg-slate-100/70 whitespace-nowrap">ĐTB HK</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold text-slate-700 whitespace-nowrap">Tổng trừ</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold text-slate-700 whitespace-nowrap">Điểm cứu</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold text-slate-700 whitespace-nowrap">Sao ⭐</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold text-slate-700 whitespace-nowrap">Xếp loại</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- TAB 3: THỐNG KÊ & NHẬT KÝ ---
+    function renderTabAnalytics(engine) {
+      const container = document.getElementById('tab-analytics');
+      const { semId, currentWeek: W, resultsByStudent, globalAllocations, violationStats } = engine;
+      const semMeta = SEMESTER_META[semId];
+
+      const totalSt = state.students.length;
+      let sumAvg = 0, sumVCounts = 0, sumDeduct = 0, sumSaved = 0, totCount = 0;
+      state.students.forEach(st => {
+        const d = resultsByStudent[st.id];
+        sumAvg += d.avgScore;
+        sumVCounts += d.totalViolationCountsSem;
+        sumDeduct += d.totalDeductSem;
+        sumSaved += d.totalBonusSaved;
+        if (d.conduct.code === 'TOT') totCount++;
+      });
+
+      const classAvg = totalSt > 0 ? (sumAvg / totalSt).toFixed(2) : '0.00';
+      const totPct = totalSt > 0 ? Math.round((totCount / totalSt) * 100) : 0;
+
+      const sortedStats = Object.entries(violationStats).sort((a, b) => b[1].totalDeduct - a[1].totalDeduct);
+      const maxDeduct = sortedStats.length > 0 ? sortedStats[0][1].totalDeduct : 1;
+
+      const statsHtml = sortedStats.length === 0
+        ? `<div class="text-sm text-slate-400 italic py-8 text-center">Chưa có vi phạm nào trong ${semMeta.name}.</div>`
+        : sortedStats.map(([name, stObj]) => `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs font-semibold">
+                <span class="text-slate-800">${escapeHtml(name)}</span>
+                <span class="text-rose-600 font-bold">${stObj.count} lượt (−${fmtNum(stObj.totalDeduct)}đ)</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-rose-500 rounded-full" style="width: ${Math.round((stObj.totalDeduct / maxDeduct) * 100)}%"></div>
+              </div>
+            </div>
+          `).join('');
+
+      const allocRows = globalAllocations.length === 0
+        ? `<tr><td colspan="4" class="px-4 py-8 text-center text-xs text-slate-400 italic">Chưa có lượt phân bổ điểm bù nào trong ${semMeta.name}.</td></tr>`
+        : globalAllocations.map(ev => `
+            <tr class="border-t border-slate-100 text-xs">
+              <td class="px-3 py-2.5 font-bold text-slate-800">${escapeHtml(ev.studentName)}</td>
+              <td class="px-3 py-2.5 text-center font-semibold text-indigo-700">Tuần ${ev.sourceWeek}</td>
+              <td class="px-3 py-2.5 font-bold ${ev.type === 'star' ? 'text-amber-600' : 'text-emerald-700'}">
+                ${ev.type === 'star' ? '⭐ +1 Sao thưởng' : `+${fmtNum(ev.points)}đ → Tuần ${ev.targetWeek} (${fmtNum(ev.beforeScore)} → ${fmtNum(ev.afterScore)})`}
+              </td>
+              <td class="px-3 py-2.5 text-slate-500">${ev.reason}</td>
+            </tr>
+          `).join('');
+
+      container.innerHTML = `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Điểm TB lớp (${semMeta.shortName})</div>
+            <div class="text-2xl font-extrabold text-indigo-600 mt-1">${classAvg} <span class="text-xs font-medium text-slate-400">/ 10đ</span></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Tổng vi phạm & Điểm trừ</div>
+            <div class="text-2xl font-extrabold text-rose-600 mt-1">${sumVCounts} <span class="text-xs font-bold text-rose-400">(−${fmtNum(sumDeduct)}đ)</span></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Tổng điểm cứu thành công</div>
+            <div class="text-2xl font-extrabold text-emerald-600 mt-1">+${fmtNum(sumSaved)}đ</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Tỷ lệ Hạnh kiểm Tốt</div>
+            <div class="text-2xl font-extrabold text-emerald-700 mt-1">${totPct}% <span class="text-xs font-medium text-slate-400">(${totCount}/${totalSt} HS)</span></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+            <h3 class="font-extrabold text-slate-900 text-sm">📊 Tần suất & Tổng điểm trừ theo loại lỗi (${semMeta.name})</h3>
+            <div class="space-y-3">${statsHtml}</div>
+          </div>
+
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100">
+              <h3 class="font-extrabold text-slate-900 text-sm">📜 Nhật ký phân bổ điểm bù (${semMeta.name}, T1 → T${W})</h3>
+            </div>
+            <div class="overflow-x-auto max-h-[420px]">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+                  <tr>
+                    <th class="px-3 py-2.5">Học sinh</th>
+                    <th class="px-3 py-2.5 text-center">Nguồn</th>
+                    <th class="px-3 py-2.5">Phân bổ</th>
+                    <th class="px-3 py-2.5">Lý do</th>
+                  </tr>
+                </thead>
+                <tbody>${allocRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- TAB 4: TỔNG KẾT CẢ NĂM (THÔNG TƯ 22) ---
+    function renderTabYearly() {
+      const container = document.getElementById('tab-yearly');
+      const e1 = computeSemesterEngine(1);
+      const e2 = computeSemesterEngine(2);
+      const totalSt = state.students.length;
+      const counts = { TOT: 0, KHA: 0, DAT: 0, CHUA_DAT: 0 };
+
+      const rowsHtml = state.students.map((st, idx) => {
+        const d1 = e1.resultsByStudent[st.id];
+        const d2 = e2.resultsByStudent[st.id];
+        const yc = computeFullYearConduct(d1.conduct.code, d2.conduct.code);
+        counts[yc.code]++;
+
+        return `
+          <tr class="border-t border-slate-100 hover:bg-slate-50/80">
+            <td class="px-4 py-3 text-xs font-bold text-slate-400">${idx + 1}</td>
+            <td class="px-4 py-3 font-bold text-slate-900 text-sm whitespace-nowrap">
+              ${escapeHtml(st.name)} <span class="block text-[11px] font-normal text-slate-400">${escapeHtml(st.group)}</span>
+            </td>
+            <td class="px-3 py-3 text-center font-bold text-indigo-700 text-sm">${d1.avgScore.toFixed(2)}</td>
+            <td class="px-3 py-3 text-center"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${d1.conduct.color}">${d1.conduct.label}</span></td>
+            <td class="px-3 py-3 text-center font-bold text-emerald-700 text-sm">${d2.avgScore.toFixed(2)}</td>
+            <td class="px-3 py-3 text-center"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${d2.conduct.color}">${d2.conduct.label}</span></td>
+            <td class="px-3 py-3 text-center font-bold text-rose-600 text-sm">${d1.totalViolationCountsSem + d2.totalViolationCountsSem}</td>
+            <td class="px-3 py-3 text-center font-bold text-emerald-600 text-sm">+${fmtNum(d1.totalBonusSaved + d2.totalBonusSaved)}đ</td>
+            <td class="px-3 py-3 text-center font-bold text-amber-600 text-sm">${d1.stars + d2.stars > 0 ? `⭐ ${d1.stars + d2.stars}` : '0'}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap"><span class="px-3 py-1 rounded-full text-xs font-extrabold border ${yc.color}">${yc.label}</span></td>
+          </tr>
+        `;
+      }).join('');
+
+      const pct = n => totalSt > 0 ? Math.round((n / totalSt) * 100) : 0;
+
+      container.innerHTML = `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm"><div class="text-xs font-bold text-emerald-700">Cả năm: Tốt</div><div class="text-2xl font-extrabold text-emerald-800 mt-1">${counts.TOT} <span class="text-xs font-semibold">(${pct(counts.TOT)}%)</span></div></div>
+          <div class="bg-white rounded-2xl border border-sky-200 p-4 shadow-sm"><div class="text-xs font-bold text-sky-700">Cả năm: Khá</div><div class="text-2xl font-extrabold text-sky-800 mt-1">${counts.KHA} <span class="text-xs font-semibold">(${pct(counts.KHA)}%)</span></div></div>
+          <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm"><div class="text-xs font-bold text-amber-700">Cả năm: Đạt</div><div class="text-2xl font-extrabold text-amber-800 mt-1">${counts.DAT} <span class="text-xs font-semibold">(${pct(counts.DAT)}%)</span></div></div>
+          <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-sm"><div class="text-xs font-bold text-rose-700">Cả năm: Chưa đạt</div><div class="text-2xl font-extrabold text-rose-800 mt-1">${counts.CHUA_DAT} <span class="text-xs font-semibold">(${pct(counts.CHUA_DAT)}%)</span></div></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-slate-900 text-sm">Bảng Tổng kết Hạnh kiểm Cả năm (Chuẩn Thông tư 22)</h2>
+              <p class="text-xs text-slate-500">Tổng hợp HK1 (${e1.currentWeek}/18 tuần) + HK2 (${e2.currentWeek}/17 tuần) = ${e1.currentWeek + e2.currentWeek}/35 tuần.</p>
+            </div>
+            <button onclick="exportFullYearCsv()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">📊 Xuất CSV Cả năm</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
+                <tr>
+                  <th class="px-4 py-3">#</th>
+                  <th class="px-4 py-3">Học sinh</th>
+                  <th class="px-3 py-3 text-center text-indigo-700">ĐTB HK1</th>
+                  <th class="px-3 py-3 text-center text-indigo-700">XL HK1</th>
+                  <th class="px-3 py-3 text-center text-emerald-700">ĐTB HK2</th>
+                  <th class="px-3 py-3 text-center text-emerald-700">XL HK2</th>
+                  <th class="px-3 py-3 text-center">Tổng lượt lỗi</th>
+                  <th class="px-3 py-3 text-center">Điểm cứu</th>
+                  <th class="px-3 py-3 text-center">Sao ⭐</th>
+                  <th class="px-4 py-3 text-center">Hạnh kiểm Cả năm</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 12. INITIALIZATION
+    // =========================================================================
+    window.onload = function () {
+      const loaded = loadState();
+      if (!loaded || state.students.length === 0) {
+        loadSampleScenario();
+      } else {
+        render();
+      }
+    };
+  </script>
+</body>
+</html>
